@@ -883,7 +883,7 @@ def handle_admission_command(message):
 
 # --- CALLBACK QUERY HANDLER ---
 
-@bot.callback_query_handler(func=lambda call: True)
+@bot.callback_query_handler(func=lambda call: not call.data.startswith(("askpay_", "pay_", "rzp_")))
 def handle_callback_query(call):
     chat_id = str(call.message.chat.id)
     user_id = str(call.from_user.id)
