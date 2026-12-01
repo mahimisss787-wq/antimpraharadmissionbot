@@ -343,9 +343,9 @@ def complete_admission_in_place(chat_id, user_id, username, first_name, name, pr
     # Show user a PENDING message
     pending_text = (
         f"📋 *Thank You for Registering!*\n\n"
-        f"🎓 *Name:* {name}\n"
-        f"📚 *Preparation:* {preparation}\n"
-        f"📍 *State:* {state}\n\n"
+        f"🎓 *Name:* {escape_md(name)}\n"
+        f"📚 *Preparation:* {escape_md(preparation)}\n"
+        f"📍 *State:* {escape_md(state)}\n\n"
         f"✅ Aapke details successfully submit ho gaye hain!\n"
         f"🔍 Humari team aapki details verify kar rahi hai. Complete hote hi aapko group link mil jayega."
     )
@@ -377,7 +377,6 @@ def complete_admission_in_place(chat_id, user_id, username, first_name, name, pr
     admin_markup = InlineKeyboardMarkup()
     admin_markup.add(
         InlineKeyboardButton("✅ Accept", callback_data=f"approve_{user_id}"),
-        InlineKeyboardButton("💳 Ask Payment", callback_data=f"askpay_{user_id}"),
         InlineKeyboardButton("❌ Reject", callback_data=f"reject_{user_id}")
     )
     try:
@@ -883,7 +882,7 @@ def handle_admission_command(message):
 
 # --- CALLBACK QUERY HANDLER ---
 
-@bot.callback_query_handler(func=lambda call: not call.data.startswith(("askpay_", "pay_", "rzp_")))
+@bot.callback_query_handler(func=lambda call: True)
 def handle_callback_query(call):
     chat_id = str(call.message.chat.id)
     user_id = str(call.from_user.id)
@@ -893,22 +892,29 @@ def handle_callback_query(call):
     
     track_user_activity(user_id, call.from_user.username, call.from_user.first_name)
 
-    try:
-        bot.answer_callback_query(call.id)
-    except Exception:
-        pass
-
     # --- DISMISS / CLEAR MESSAGE ---
     if data == "dismiss_msg":
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         safe_delete_message(chat_id, call.message.message_id)
         return
 
     # --- ADMIN DASHBOARD ACTIONS ---
     if data == "dash_refresh" and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id, text="🔄 Stats refreshed!")
+        except Exception:
+            pass
         send_admin_dashboard(chat_id, target_msg_id=call.message.message_id)
         return
 
     if data == "dash_search" and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         prompt_text = (
             "🔍 *Search Student*\n\n"
             "Kisko search karna hai? Student ka **Name**, **Username** (jaise `@username`), ya **User ID** likhkar bhejein:\n\n"
@@ -924,11 +930,19 @@ def handle_callback_query(call):
         return
 
     if data == "dash_members" and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         call.message.text = "/members"
         handle_members(call.message)
         return
 
     if data == "dash_broadcast" and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         bcast_info = (
             "📢 *Broadcast Help*\n\n"
             "Broadcast bhejne ke 2 tareeqe hain:\n\n"
@@ -946,6 +960,10 @@ def handle_callback_query(call):
         return
 
     if data == "dash_pending" and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         pending_list = []
         if admissions_col is not None:
             try:
@@ -983,6 +1001,10 @@ def handle_callback_query(call):
 
     # --- RESET FLOW (ASK & CONFIRM) ---
     if data.startswith("ask_reset_") and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         target_uid = data.replace("ask_reset_", "")
         rec = None
         if admissions_col is not None:
@@ -1031,6 +1053,11 @@ def handle_callback_query(call):
             except Exception as e:
                 logging.error(f"Failed to reset from MongoDB: {e}")
                 
+        try:
+            bot.answer_callback_query(call.id, text=f"✅ {deleted_name} reset ho gaya!")
+        except Exception:
+            pass
+
         success_text = (
             f"✅ *Reset Successful!*\n\n"
             f"👤 Student: *{escape_md(deleted_name)}*\n"
@@ -1050,6 +1077,10 @@ def handle_callback_query(call):
 
     # --- VIEW FULL INFO ---
     if data.startswith("view_info_") and user_id == str(ADMIN_ID):
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         target_uid = data.replace("view_info_", "")
         rec = None
         if admissions_col is not None:
@@ -1126,6 +1157,7 @@ def handle_callback_query(call):
 
         if not pending:
             try:
+                bot.answer_callback_query(call.id, text="⚠️ Already processed or expired.")
                 bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=call.message.text + "\n\n⚠️ *Already processed or expired.*", parse_mode="Markdown")
             except Exception:
                 pass
@@ -1159,9 +1191,9 @@ def handle_callback_query(call):
         user_chat_id = pending["chatId"]
         success_text = (
             f"🥳 *Congratulations! Admission Confirmed*\n\n"
-            f"🎓 *Name:* {pending['name']}\n"
-            f"📚 *Preparation:* {pending['preparation']}\n"
-            f"📍 *State:* {pending['state']}\n\n"
+            f"🎓 *Name:* {escape_md(pending['name'])}\n"
+            f"📚 *Preparation:* {escape_md(pending['preparation'])}\n"
+            f"📍 *State:* {escape_md(pending['state'])}\n\n"
             f"🌟 Aapka *Antimprahar Study Group* mein welcome hai! Aapki seat confirm kar li gayi hai.\n\n"
             f"🚀 Niche button par click karke group mein add ho jayein (Link valid for 5 minutes)."
         )
@@ -1173,18 +1205,44 @@ def handle_callback_query(call):
         except Exception as e:
             logging.error(f"Failed to send approval to user {target_user_id}: {e}")
         
-        # Update admin message to show APPROVED with Quick Reset & Clear buttons
+        # Update admin message card cleanly using structured fields (NO Markdown crash on underscore)
+        safe_n = escape_md(pending.get('name', 'Student'))
+        safe_p = escape_md(pending.get('preparation', 'N/A'))
+        safe_s = escape_md(pending.get('state', 'N/A'))
+        safe_u = escape_md(pending.get('username', 'N/A'))
+        safe_d = escape_md(pending.get('date', 'N/A'))
+
+        updated_admin_text = (
+            f"🆕 *Admission Request Approved!*\n\n"
+            f"👤 Name: {safe_n}\n"
+            f"📚 Preparation: {safe_p}\n"
+            f"📍 State: {safe_s}\n"
+            f"🔗 Username: {safe_u}\n"
+            f"🆔 User ID: `{target_user_id}`\n"
+            f"📅 Date: {safe_d}\n\n"
+            f"✅ *APPROVED* ✅"
+        )
+        action_markup = InlineKeyboardMarkup()
+        action_markup.add(
+            InlineKeyboardButton("🔄 Reset User", callback_data=f"ask_reset_{target_user_id}"),
+            InlineKeyboardButton("🗑️ Clear Card", callback_data="dismiss_msg")
+        )
         try:
-            updated_admin_text = call.message.text.replace("⬇️ Accept ya Reject karein:", "") + f"\n✅ *APPROVED* ✅"
-            action_markup = InlineKeyboardMarkup()
-            action_markup.add(
-                InlineKeyboardButton("🔄 Reset User", callback_data=f"ask_reset_{target_user_id}"),
-                InlineKeyboardButton("🗑️ Clear Card", callback_data="dismiss_msg")
-            )
             bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=updated_admin_text, reply_markup=action_markup, parse_mode="Markdown")
+        except Exception as e:
+            logging.error(f"Failed to edit admin approval card: {e}")
+            try:
+                # Fallback without parse_mode if any syntax error
+                bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=updated_admin_text.replace("*", "").replace("`", ""), reply_markup=action_markup)
+            except Exception:
+                pass
+        
+        # Alert admin with popup
+        try:
+            bot.answer_callback_query(call.id, text=f"✅ {pending.get('name', 'Student')} Approved Successfully!")
         except Exception:
             pass
-        
+
         pending_approvals.pop(target_user_id, None)
         return
     
@@ -1198,13 +1256,18 @@ def handle_callback_query(call):
                 if rec:
                     pending = {
                         "chatId": str(rec.get("userId")),
-                        "name": rec.get("name", "Student")
+                        "name": rec.get("name", "Student"),
+                        "preparation": rec.get("preparation", "N/A"),
+                        "state": rec.get("state", "N/A"),
+                        "username": rec.get("username", "N/A"),
+                        "date": rec.get("date", "N/A")
                     }
             except Exception:
                 pass
 
         if not pending:
             try:
+                bot.answer_callback_query(call.id, text="⚠️ Already processed or expired.")
                 bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=call.message.text + "\n\n⚠️ *Already processed or expired.*", parse_mode="Markdown")
             except Exception:
                 pass
@@ -1236,18 +1299,43 @@ def handle_callback_query(call):
         except Exception as e:
             logging.error(f"Failed to send rejection to user {target_user_id}: {e}")
         
-        # Update admin message to show REJECTED with Quick Reset & Clear buttons
+        # Update admin message card cleanly
+        safe_n = escape_md(pending.get('name', 'Student'))
+        safe_p = escape_md(pending.get('preparation', 'N/A'))
+        safe_s = escape_md(pending.get('state', 'N/A'))
+        safe_u = escape_md(pending.get('username', 'N/A'))
+        safe_d = escape_md(pending.get('date', 'N/A'))
+
+        updated_admin_text = (
+            f"🆕 *Admission Request Rejected*\n\n"
+            f"👤 Name: {safe_n}\n"
+            f"📚 Preparation: {safe_p}\n"
+            f"📍 State: {safe_s}\n"
+            f"🔗 Username: {safe_u}\n"
+            f"🆔 User ID: `{target_user_id}`\n"
+            f"📅 Date: {safe_d}\n\n"
+            f"❌ *REJECTED* ❌"
+        )
+        action_markup = InlineKeyboardMarkup()
+        action_markup.add(
+            InlineKeyboardButton("🔄 Reset User", callback_data=f"ask_reset_{target_user_id}"),
+            InlineKeyboardButton("🗑️ Clear Card", callback_data="dismiss_msg")
+        )
         try:
-            updated_admin_text = call.message.text.replace("⬇️ Accept ya Reject karein:", "") + f"\n❌ *REJECTED* ❌"
-            action_markup = InlineKeyboardMarkup()
-            action_markup.add(
-                InlineKeyboardButton("🔄 Reset User", callback_data=f"ask_reset_{target_user_id}"),
-                InlineKeyboardButton("🗑️ Clear Card", callback_data="dismiss_msg")
-            )
             bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=updated_admin_text, reply_markup=action_markup, parse_mode="Markdown")
+        except Exception as e:
+            logging.error(f"Failed to edit admin rejection card: {e}")
+            try:
+                bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=updated_admin_text.replace("*", "").replace("`", ""), reply_markup=action_markup)
+            except Exception:
+                pass
+        
+        # Alert admin with popup
+        try:
+            bot.answer_callback_query(call.id, text=f"❌ {pending.get('name', 'Student')} Rejected!")
         except Exception:
             pass
-        
+
         pending_approvals.pop(target_user_id, None)
         return
 
@@ -1258,12 +1346,14 @@ def handle_callback_query(call):
         
         if not records:
             try:
+                bot.answer_callback_query(call.id, text="⚠️ Pehle hi delete ho chuka hai.")
                 bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=call.message.text + "\n\n⚠️ *Yeh broadcast pehle hi delete ho chuka hai ya record nahi mila.*", parse_mode="Markdown")
             except Exception:
                 pass
             return
         
         try:
+            bot.answer_callback_query(call.id, text="⏳ Deleting broadcast...")
             bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=f"⏳ *Deleting broadcast from {len(records)} users' chats...*", parse_mode="Markdown")
         except Exception:
             pass
@@ -1287,12 +1377,17 @@ def handle_callback_query(call):
     # --- STUDENT ADMISSION HANDLERS ---
     if is_user_admitted(user_id):
         try:
+            bot.answer_callback_query(call.id, text="Aap already admitted hain!")
             bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="⚠️ Aap pehle se admission le chuke ho!\n\nDobara admission nahi le sakte. Agar koi issue hai toh admin se contact karein.")
         except Exception:
             pass
         return
 
     if data == "start_admission":
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         prompt_text = "📋 *Study Group Admission*\n\nWelcome! Admission process shuru karte hain.\n\n✏️ Apna *Full Name* likhkar bhejein:"
         try:
             bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text=prompt_text, parse_mode="Markdown")
@@ -1307,12 +1402,17 @@ def handle_callback_query(call):
     convo = conversations.get(user_id)
     if not convo:
         try:
+            bot.answer_callback_query(call.id)
             bot.edit_message_text(chat_id=chat_id, message_id=call.message.message_id, text="🤔 Pehle /admission command bhejein ya niche button click karke admission process shuru karein.", reply_markup=get_fallback_keyboard())
         except Exception:
             pass
         return
 
     if convo.get("step") == "awaiting_preparation":
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         if data.startswith("prep_"):
             prep_choice = data.replace("prep_", "")
             if prep_choice == "OTHER":
@@ -1333,6 +1433,10 @@ def handle_callback_query(call):
         return
 
     if convo.get("step") == "awaiting_state":
+        try:
+            bot.answer_callback_query(call.id)
+        except Exception:
+            pass
         if data.startswith("state_"):
             state_choice = data.replace("state_", "")
             if state_choice == "OTHER":
@@ -1446,306 +1550,6 @@ def handle_text_messages(message):
                 pass
         return
 
-# ==============================================================================
-# RAZORPAY PAYMENT, ANTI-ABUSE & AUTO-EXPIRY SYSTEM (/pay)
-# ==============================================================================
-from datetime import timedelta
-
-RAZORPAY_PLANS = {
-    "trial_20": {
-        "name": "3 Days Trial",
-        "amount": 20,
-        "days": 3,
-        "link": "https://rzp.io/rzp/YjQeWCv1",
-    },
-    "monthly_30": {
-        "name": "1 Month Access",
-        "amount": 30,
-        "days": 30,
-        "link": "https://rzp.io/rzp/Zr98AlFl",
-    },
-    "full_99": {
-        "name": "Full Batch (Till Exam)",
-        "amount": 99,
-        "days": 365,
-        "link": "https://rzp.io/rzp/LsWBks8",
-    },
-}
-
-
-def get_pay_menu_keyboard(user_id):
-    """Build inline keyboard with anti-abuse checks."""
-    kb = InlineKeyboardMarkup(row_width=1)
-    user_doc = admissions_col.find_one({"userId": str(user_id)}) if admissions_col is not None else None
-    used_20 = bool(user_doc and user_doc.get("hasUsedTrial20"))
-    used_30 = bool(user_doc and user_doc.get("hasUsedMonthly30"))
-
-    if not used_20:
-        kb.add(InlineKeyboardButton("⚡ 3 Days Trial — ₹20", callback_data="pay_select_trial_20"))
-    if not used_30:
-        kb.add(InlineKeyboardButton("🔥 1 Month Access — ₹30 (Popular)", callback_data="pay_select_monthly_30"))
-    kb.add(InlineKeyboardButton("👑 Full Batch (Till Exam) — ₹99", callback_data="pay_select_full_99"))
-    return kb
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("askpay_"))
-def handle_admin_ask_payment(call):
-    if str(call.from_user.id) != str(ADMIN_ID):
-        return bot.answer_callback_query(call.id, "Only Admin can do this!", show_alert=True)
-
-    target_user_id = call.data.replace("askpay_", "")
-    if admissions_col is not None:
-        admissions_col.update_one(
-            {"userId": str(target_user_id)},
-            {"$set": {"status": "awaiting_payment"}},
-            upsert=True
-        )
-
-    bot.edit_message_text(
-        f"💳 *Payment Requested!* Student `{target_user_id}` ko Razorpay payment plans bhej diye gaye hain.",
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        parse_mode="Markdown"
-    )
-    pay_text = (
-        "💳 *अंतिम प्रहार™ — Batch Admission Fee*\n\n"
-        "Aapki admission details verify ho gayi hain! Group join karne ke liye apna plan chunein:\n"
-        "• ⚡ *3 Days Trial:* ₹20 (Sirf ek baar)\n"
-        "• 🔥 *1 Month Access:* ₹30\n"
-        "• 👑 *Full Batch (Till Exam):* ₹99\n\n"
-        "_Niche diye gaye button par tap karein:_ 👇"
-    )
-    try:
-        bot.send_message(int(target_user_id), pay_text, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(target_user_id))
-    except Exception as e:
-        logging.error(f"Could not send payment prompt to {target_user_id}: {e}")
-
-    bot.answer_callback_query(call.id, "Payment options sent to student!")
-
-
-@bot.message_handler(commands=["pay"])
-def handle_pay_command(message):
-    user_id = str(message.from_user.id)
-    text = (
-        "💳 *अंतिम प्रहार™ — Batch Payment*\n\n"
-        "Apna plan chunein:\n"
-        "• ⚡ *3 Days Trial:* ₹20 (Sirf ek baar)\n"
-        "• 🔥 *1 Month Access:* ₹30\n"
-        "• 👑 *Full Batch (Till Exam):* ₹99\n\n"
-        "_Niche diye gaye button par tap karein:_ 👇"
-    )
-    bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("pay_select_"))
-def handle_pay_select(call):
-    plan_key = call.data.replace("pay_select_", "")
-    plan = RAZORPAY_PLANS.get(plan_key)
-    if not plan:
-        return bot.answer_callback_query(call.id, "Invalid plan!")
-
-    user_id = str(call.from_user.id)
-    if admissions_col is not None:
-        user_doc = admissions_col.find_one({"userId": user_id})
-        if user_doc:
-            if plan_key == "trial_20" and user_doc.get("hasUsedTrial20"):
-                return bot.answer_callback_query(call.id, "❌ Aap ₹20 trial pehle use kar chuke hain!", show_alert=True)
-            if plan_key == "monthly_30" and user_doc.get("hasUsedMonthly30"):
-                return bot.answer_callback_query(call.id, "❌ Aap ₹30 plan pehle use kar chuke hain! ₹99 wala chunein.", show_alert=True)
-
-    text = (
-        f"💳 *Payment Details*\n"
-        f"━━━━━━━━━━━━━━━━━\n"
-        f"📦 *Plan:* {plan['name']}\n"
-        f"📅 *Duration:* {plan['days']} days\n"
-        f"💰 *Amount:* ₹{plan['amount']}\n\n"
-        f"1️⃣ Niche *Pay ₹{plan['amount']}* button par tap karke payment karein.\n"
-        f"2️⃣ Payment hone ke baad *I Have Paid ✅* button dabayein."
-    )
-    kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(f"🔗 Pay ₹{plan['amount']} (Razorpay)", url=plan["link"]))
-    kb.add(InlineKeyboardButton("I Have Paid ✅", callback_data=f"pay_done_{plan_key}"))
-    kb.add(InlineKeyboardButton("⬅️ Back to Plans", callback_data="pay_back"))
-
-    bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown", reply_markup=kb)
-    bot.answer_callback_query(call.id)
-
-
-@bot.callback_query_handler(func=lambda call: call.data == "pay_back")
-def handle_pay_back(call):
-    user_id = str(call.from_user.id)
-    text = (
-        "💳 *अंतिम प्रहार™ — Batch Payment*\n\n"
-        "Apna plan chunein:\n"
-        "• ⚡ *3 Days Trial:* ₹20 (Sirf ek baar)\n"
-        "• 🔥 *1 Month Access:* ₹30\n"
-        "• 👑 *Full Batch (Till Exam):* ₹99\n\n"
-        "_Niche diye gaye button par tap karein:_ 👇"
-    )
-    bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
-    bot.answer_callback_query(call.id)
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("pay_done_"))
-def handle_pay_done(call):
-    plan_key = call.data.replace("pay_done_", "")
-    plan = RAZORPAY_PLANS.get(plan_key)
-    if not plan:
-        return bot.answer_callback_query(call.id, "Invalid plan!")
-
-    user_id = str(call.from_user.id)
-    username = f"@{call.from_user.username}" if call.from_user.username else "N/A"
-    full_name = call.from_user.first_name or "Student"
-
-    # Notify student
-    bot.edit_message_text(
-        f"⏳ *Verification Pending!*\n\nAapki *{plan['name']} (₹{plan['amount']})* ki request Admin ko bhej di gayi hai.\n"
-        f"Verify hote hi aapko yahan turant group access mil jayega!",
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        parse_mode="Markdown"
-    )
-    bot.answer_callback_query(call.id, "Request sent to Admin!")
-
-    # Notify Admin with 1-Click Approve / Reject
-    admin_text = (
-        f"🔔 *New Razorpay Payment Claim!*\n\n"
-        f"👤 *Student:* {full_name} ({username})\n"
-        f"🆔 *User ID:* `{user_id}`\n"
-        f"📦 *Plan:* {plan['name']} (₹{plan['amount']})\n\n"
-        f"Razorpay Dashboard mein check karke Approve karein:"
-    )
-    kb = InlineKeyboardMarkup(row_width=2)
-    kb.add(
-        InlineKeyboardButton("✅ Approve", callback_data=f"rzp_approve_{user_id}_{plan_key}"),
-        InlineKeyboardButton("❌ Reject", callback_data=f"rzp_reject_{user_id}_{plan_key}")
-    )
-    try:
-        bot.send_message(ADMIN_ID, admin_text, parse_mode="Markdown", reply_markup=kb)
-    except Exception as e:
-        logging.error(f"Failed to notify admin: {e}")
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("rzp_approve_") or call.data.startswith("rzp_reject_"))
-def handle_admin_rzp_decision(call):
-    if str(call.from_user.id) != str(ADMIN_ID):
-        return bot.answer_callback_query(call.id, "Only Admin can do this!", show_alert=True)
-
-    parts = call.data.split("_", 3)
-    action = parts[1]  # approve or reject
-    target_user_id = parts[2]
-    plan_key = parts[3]
-    plan = RAZORPAY_PLANS.get(plan_key)
-
-    if action == "reject":
-        bot.edit_message_text(f"❌ *Payment Rejected* for `{target_user_id}` ({plan['name']}).", chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown")
-        try:
-            bot.send_message(int(target_user_id), "❌ Aapki payment verify nahi ho saki. Kripya sahi payment karke dubara try karein ya Admin se contact karein.")
-        except Exception:
-            pass
-        return bot.answer_callback_query(call.id, "Rejected!")
-
-    # APPROVE & SET EXPIRY IN MONGODB
-    now = datetime.utcnow()
-    user_doc = admissions_col.find_one({"userId": str(target_user_id)}) if admissions_col is not None else None
-    base_time = now
-    if user_doc and user_doc.get("expiresAt") and user_doc["expiresAt"] > now:
-        base_time = user_doc["expiresAt"]
-
-    expires_at = base_time + timedelta(days=plan["days"])
-
-    if admissions_col is not None:
-        update_fields = {
-            "activePlan": plan_key,
-            "planStatus": "ACTIVE",
-            "expiresAt": expires_at,
-            "lastPaidAt": now,
-        }
-        if plan_key == "trial_20":
-            update_fields["hasUsedTrial20"] = True
-        elif plan_key == "monthly_30":
-            update_fields["hasUsedMonthly30"] = True
-
-        admissions_col.update_one(
-            {"userId": str(target_user_id)},
-            {"$set": update_fields},
-            upsert=True
-        )
-
-    # Generate 1-Time Invite Link
-    invite_link = ""
-    try:
-        link_obj = bot.create_chat_invite_link(
-            GROUP_CHAT_ID,
-            member_limit=1,
-            expire_date=int(time.time()) + 86400
-        )
-        invite_link = link_obj.invite_link
-    except Exception as e:
-        logging.error(f"Invite link error: {e}")
-
-    bot.edit_message_text(
-        f"✅ *Approved!* `{target_user_id}`\n📦 Plan: {plan['name']}\n⏳ Expiry: {expires_at.strftime('%d %b %Y %H:%M UTC')}",
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        parse_mode="Markdown"
-    )
-
-    msg_to_student = (
-        f"🎉 *Payment Approved! Welcome to अंतिम प्रहार™*\n\n"
-        f"📦 *Plan:* {plan['name']} (₹{plan['amount']})\n"
-        f"⏳ *Valid For:* {plan['days']} Days\n\n"
-    )
-    if invite_link:
-        msg_to_student += f"👉 *Group Join Link (Single-Use):*\n{invite_link}\n\n"
-    msg_to_student += "⚠️ _Expiry ke baad aapka access automatically remove ho jayega._"
-
-    try:
-        bot.send_message(int(target_user_id), msg_to_student, parse_mode="Markdown")
-    except Exception as e:
-        logging.error(f"Could not DM student {target_user_id}: {e}")
-
-    bot.answer_callback_query(call.id, "Approved & Link Sent!")
-
-
-def auto_kick_expired_members():
-    """Background worker: har 10 min mein expired members ko group se remove karega."""
-    while True:
-        time.sleep(600)  # 10 minutes
-        if admissions_col is None:
-            continue
-        try:
-            now = datetime.utcnow()
-            expired_users = admissions_col.find({
-                "planStatus": "ACTIVE",
-                "expiresAt": {"$lte": now}
-            })
-            for doc in expired_users:
-                uid = doc.get("userId")
-                if not uid or uid == "system_init":
-                    continue
-                try:
-                    # Ban & unban so they can rejoin if they upgrade later
-                    bot.ban_chat_member(GROUP_CHAT_ID, int(uid))
-                    bot.unban_chat_member(GROUP_CHAT_ID, int(uid))
-                    bot.send_message(
-                        int(uid),
-                        "⚠️ *अंतिम प्रहार™ Batch Notice*\n\n"
-                        "Aapka batch access samapt ho gaya hai aur aapko group se remove kar diya gaya hai.\n"
-                        "Dobara judne ke liye /pay likhkar ₹30 ya ₹99 wala plan lein!",
-                        parse_mode="Markdown"
-                    )
-                except Exception as e:
-                    logging.warning(f"Auto-kick error for {uid}: {e}")
-
-                admissions_col.update_one(
-                    {"_id": doc["_id"]},
-                    {"$set": {"planStatus": "EXPIRED", "kickedAt": now}}
-                )
-        except Exception as e:
-            logging.error(f"Auto-kick loop error: {e}")
-
-
 # --- MAIN RUNNER ---
 
 if __name__ == "__main__":
@@ -1753,8 +1557,6 @@ if __name__ == "__main__":
     
     # Start Flask Webserver for Keep-Alive in background thread
     threading.Thread(target=run_flask, daemon=True).start()
-    # Start Auto-Kick Expired Members worker in background thread
-    threading.Thread(target=auto_kick_expired_members, daemon=True).start()
 
     try:
         bot.remove_webhook()
@@ -1762,8 +1564,7 @@ if __name__ == "__main__":
         logging.info("Existing webhook removed successfully.")
     except Exception as e:
         logging.warning(f"Could not remove webhook: {e}")
-    
-    # Clear any pending updates to avoid conflicts
+        
     try:
         updates = bot.get_updates(offset=-1, timeout=1)
         if updates:
