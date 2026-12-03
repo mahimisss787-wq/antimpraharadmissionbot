@@ -1653,7 +1653,7 @@ def handle_paid_list(message):
         uid = d.get("userId", "N/A")
         name = escape_md(d.get("name") or d.get("firstName") or "Student")
         if d.get("planStatus") == "ACTIVE" or d.get("activePlan"):
-            plan_label = d.get("activePlan", "Paid")
+            plan_label = escape_md(d.get("activePlan", "Paid"))
             paid.append(f"✅ *{name}* (`{uid}`) — {plan_label}")
         else:
             unpaid.append(f"⏳ *{name}* (`{uid}`)")
