@@ -1438,7 +1438,7 @@ def handle_callback_query(call):
 
 # --- TEXT MESSAGE HANDLER ---
 
-@bot.message_handler(func=lambda msg: True, content_types=['text'])
+@bot.message_handler(func=lambda msg: not (msg.text or '').startswith(('/pay', '/adddays', '/notice_all')), content_types=['text'])
 def handle_text_messages(message):
     if message.chat.type != 'private':
         return
