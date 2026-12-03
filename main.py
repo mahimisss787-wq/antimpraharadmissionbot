@@ -1729,6 +1729,7 @@ def handle_notice_all(message):
 
 @bot.message_handler(commands=["pay"])
 def handle_pay_command(message):
+    safe_delete_message(message.chat.id, message.message_id)
     user_id = str(message.from_user.id)
     user_doc = admissions_col.find_one({"userId": user_id}) if admissions_col is not None else None
     if not user_doc or not user_doc.get("name"):
@@ -1739,7 +1740,20 @@ def handle_pay_command(message):
             reply_markup=get_fallback_keyboard()
         )
     student_name = user_doc.get("name") or message.from_user.first_name or "Student"
-    bot.send_message(message.chat.id, get_pay_menu_text(student_name), parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
+    full_plan = RAZORPAY_PLANS["full_99"]
+    pay_99_url = create_razorpay_dynamic_link(user_id, "full_99", full_plan)
+
+    text = (
+        f"👋 Hello *{escape_md(student_name)}*!\n\n"
+        f"💎 *अंतिम प्रहार™ — Member Support & Full Access*\n\n"
+        f"• 👑 *Full Batch (Till Exam):* ₹99\n"
+        f"• 💖 *Pay Any Amount:* Apni marzi se jitna chahein support/pay kar sakte hain!\n\n"
+        f"_Niche diye gaye button par tap karein:_ 👇"
+    )
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(InlineKeyboardButton("👑 Full Batch — ₹99", url=pay_99_url))
+    kb.add(InlineKeyboardButton("💖 Pay Any Amount (Apni Marzi Se)", url="https://razorpay.me/@antimpraharrstudygroup"))
+    bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=kb)
 
 
 import urllib.request
