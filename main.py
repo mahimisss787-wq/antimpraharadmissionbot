@@ -1652,11 +1652,20 @@ def handle_paid_list(message):
     for d in all_docs:
         uid = d.get("userId", "N/A")
         name = escape_md(d.get("name") or d.get("firstName") or "Student")
+        in_grp = "🔴"
+        try:
+            if str(uid).isdigit():
+                cm = bot.get_chat_member(GROUP_CHAT_ID, int(uid))
+                if cm.status in ("member", "administrator", "creator"):
+                    in_grp = "🟢"
+        except Exception:
+            pass
+
         if d.get("planStatus") == "ACTIVE" or d.get("activePlan"):
             plan_label = escape_md(d.get("activePlan", "Paid"))
-            paid.append(f"✅ *{name}* (`{uid}`) — {plan_label}")
+            paid.append(f"✅ {in_grp} *{name}* (`{uid}`) — {plan_label}")
         else:
-            unpaid.append(f"⏳ *{name}* (`{uid}`)")
+            unpaid.append(f"⏳ {in_grp} *{name}* (`{uid}`)")
 
     text = f"📊 *Payment Status Report*\n━━━━━━━━━━━━━━━━━━━━\n"
     text += f"✅ *Paid:* `{len(paid)}` | ⏳ *Baaki (Unpaid):* `{len(unpaid)}`\n\n"
@@ -1802,14 +1811,12 @@ def handle_pay_command(message):
 
     text = (
         f"👋 Hello *{escape_md(student_name)}*!\n\n"
-        f"💎 *अंतिम प्रहार™ — Member Support & Full Access*\n\n"
-        f"• 👑 *Full Batch (Till Exam):* ₹99\n"
-        f"• 💖 *Pay Any Amount:* Apni marzi se jitna chahein support/pay kar sakte hain!\n\n"
+        f"💎 *अंतिम प्रहार™ — Full Batch Access*\n\n"
+        f"• 👑 *Full Batch (Till Exam):* ₹99\n\n"
         f"_Niche diye gaye button par tap karein:_ 👇"
     )
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(InlineKeyboardButton("👑 Full Batch — ₹99", url=pay_99_url))
-    kb.add(InlineKeyboardButton("💖 Pay Any Amount (Apni Marzi Se)", url="https://razorpay.me/@antimpraharrstudygroup"))
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=kb)
 
 
