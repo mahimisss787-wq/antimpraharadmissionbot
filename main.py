@@ -883,7 +883,7 @@ def handle_admission_command(message):
 
 # --- CALLBACK QUERY HANDLER ---
 
-@bot.callback_query_handler(func=lambda call: not call.data.startswith(("askpay_", "pay_", "rzp_")))
+@bot.callback_query_handler(func=lambda call: not call.data.startswith(("askpay_", "pay_", "rzp_", "kick_")))
 def handle_callback_query(call):
     chat_id = str(call.message.chat.id)
     user_id = str(call.from_user.id)
@@ -1474,18 +1474,31 @@ RAZORPAY_PLANS = {
 
 
 def get_pay_menu_keyboard(user_id):
-    """Build inline keyboard with anti-abuse checks."""
-    kb = InlineKeyboardMarkup(row_width=1)
+    """Build inline keyboard with anti-abuse checks (side-by-side buttons)."""
+    kb = InlineKeyboardMarkup(row_width=3)
     user_doc = admissions_col.find_one({"userId": str(user_id)}) if admissions_col is not None else None
     used_20 = bool(user_doc and user_doc.get("hasUsedTrial20"))
     used_30 = bool(user_doc and user_doc.get("hasUsedMonthly30"))
 
+    buttons = []
     if not used_20:
-        kb.add(InlineKeyboardButton("⚡ 3 Days Trial — ₹20", callback_data="pay_select_trial_20"))
+        buttons.append(InlineKeyboardButton("📅 3 Days (₹20)", callback_data="pay_select_trial_20"))
     if not used_30:
-        kb.add(InlineKeyboardButton("🔥 1 Month Access — ₹30 (Popular)", callback_data="pay_select_monthly_30"))
-    kb.add(InlineKeyboardButton("👑 Full Batch (Till Exam) — ₹99", callback_data="pay_select_full_99"))
+        buttons.append(InlineKeyboardButton("📅 1 Month (₹30)", callback_data="pay_select_monthly_30"))
+    buttons.append(InlineKeyboardButton("📅 Full (₹99)", callback_data="pay_select_full_99"))
+    kb.add(*buttons)
     return kb
+
+
+def get_pay_menu_text(student_name="Student"):
+    return (
+        f"👋 Hello *{escape_md(student_name)}*!\n\n"
+        f"Choose a plan for *अंतिम प्रहार™ Access*:\n\n"
+        f"📅 *3 Days Trial* — ₹20 (Sirf ek baar)\n"
+        f"📅 *1 Month* — ₹30/month\n"
+        f"📅 *Full Batch* — ₹99 (Till Exam)\n\n"
+        f"_Niche diye gaye button par tap karein:_ 👇"
+    )
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("askpay_"))
@@ -1507,14 +1520,9 @@ def handle_admin_ask_payment(call):
         message_id=call.message.message_id,
         parse_mode="Markdown"
     )
-    pay_text = (
-        "💳 *अंतिम प्रहार™ — Batch Admission Fee*\n\n"
-        "Aapki admission details verify ho gayi hain! Group join karne ke liye apna plan chunein:\n"
-        "• ⚡ *3 Days Trial:* ₹20 (Sirf ek baar)\n"
-        "• 🔥 *1 Month Access:* ₹30\n"
-        "• 👑 *Full Batch (Till Exam):* ₹99\n\n"
-        "_Niche diye gaye button par tap karein:_ 👇"
-    )
+    user_doc = admissions_col.find_one({"userId": str(target_user_id)}) if admissions_col is not None else None
+    student_name = (user_doc.get("name") if user_doc else None) or "Student"
+    pay_text = get_pay_menu_text(student_name)
     try:
         bot.send_message(int(target_user_id), pay_text, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(target_user_id))
     except Exception as e:
@@ -1523,18 +1531,113 @@ def handle_admin_ask_payment(call):
     bot.answer_callback_query(call.id, "Payment options sent to student!")
 
 
+@bot.message_handler(commands=["adddays"])
+def handle_add_days(message):
+    """Admin command: Kisi bhi student ke days manually add karne ke liye (/adddays <User_ID> <Days>)."""
+    if str(message.from_user.id) != str(ADMIN_ID):
+        return
+
+    parts = message.text.split()
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].lstrip("-").isdigit():
+        return bot.reply_to(
+            message,
+            "⚠️ *Usage:* `/adddays <User_ID> <Days>`\n_Example:_ `/adddays 1234567890 15`",
+            parse_mode="Markdown"
+        )
+
+    target_uid = parts[1]
+    days_to_add = int(parts[2])
+
+    if admissions_col is None:
+        return bot.reply_to(message, "⚠️ MongoDB connected nahi hai.")
+
+    now = datetime.utcnow()
+    user_doc = admissions_col.find_one({"userId": target_uid})
+    base_time = now
+    if user_doc and user_doc.get("expiresAt") and user_doc["expiresAt"] > now:
+        base_time = user_doc["expiresAt"]
+
+    new_expiry = base_time + timedelta(days=days_to_add)
+
+    admissions_col.update_one(
+        {"userId": target_uid},
+        {"$set": {"planStatus": "ACTIVE", "expiresAt": new_expiry}},
+        upsert=True
+    )
+
+    bot.reply_to(
+        message,
+        f"✅ *Days Updated!*\n\n"
+        f"🆔 *User ID:* `{target_uid}`\n"
+        f"➕ *Added:* `{days_to_add}` Days\n"
+        f"⏳ *New Expiry:* {new_expiry.strftime('%d %b %Y %H:%M UTC')}",
+        parse_mode="Markdown"
+    )
+    try:
+        bot.send_message(
+            int(target_uid),
+            f"🎉 *अंतिम प्रहार™ Batch Update!*\n\nAdmin ne aapke batch access mein *{days_to_add} din* add kar diye hain.\n"
+            f"⏳ *New Expiry:* {new_expiry.strftime('%d %b %Y')}",
+            parse_mode="Markdown"
+        )
+    except Exception:
+        pass
+
+
+@bot.message_handler(commands=["notice_all"])
+def handle_notice_all(message):
+    """Admin command: Sabhi unpaid/purane members ko 3 din ka notice aur grace timer dega."""
+    if str(message.from_user.id) != str(ADMIN_ID):
+        return
+
+    if admissions_col is None:
+        return bot.reply_to(message, "⚠️ MongoDB connected nahi hai.")
+
+    now = datetime.utcnow()
+    grace_expiry = now + timedelta(days=3)
+
+    # Unpaid members ko 3 din ka grace timer assign karein
+    unpaid_users = list(admissions_col.find({
+        "userId": {"$ne": "system_init"},
+        "planStatus": {"$ne": "ACTIVE"}
+    }))
+
+    count = 0
+    notice_text = (
+        "📢 *अंतिम प्रहार™ — Important Notice*\n\n"
+        "Sabhi members ko agle *3 din* ka samay diya jata hai.\n"
+        "Group mein bane rehne ke liye /pay likhkar apna plan (₹20 / ₹30 / ₹99) activate karein.\n\n"
+        "⚠️ _3 din baad bina payment wale members ko bot automatically group se remove kar dega._"
+    )
+
+    for doc in unpaid_users:
+        uid = doc.get("userId")
+        if not uid:
+            continue
+        admissions_col.update_one(
+            {"_id": doc["_id"]},
+            {"$set": {"planStatus": "ACTIVE", "activePlan": "grace_3d", "expiresAt": grace_expiry}}
+        )
+        try:
+            bot.send_message(int(uid), notice_text, parse_mode="Markdown")
+        except Exception:
+            pass
+        count += 1
+
+    # Group mein bhi notice bhejein
+    try:
+        bot.send_message(GROUP_CHAT_ID, notice_text, parse_mode="Markdown")
+    except Exception as e:
+        logging.warning(f"Group notice failed: {e}")
+
+    bot.reply_to(message, f"✅ *Notice Sent!* `{count}` unpaid members ko 3 din ka timer de diya gaya hai. 3 din baad pay na karne par bot unhe auto-kick kar dega.")
+
+
 @bot.message_handler(commands=["pay"])
 def handle_pay_command(message):
     user_id = str(message.from_user.id)
-    text = (
-        "💳 *अंतिम प्रहार™ — Batch Payment*\n\n"
-        "Apna plan chunein:\n"
-        "• ⚡ *3 Days Trial:* ₹20 (Sirf ek baar)\n"
-        "• 🔥 *1 Month Access:* ₹30\n"
-        "• 👑 *Full Batch (Till Exam):* ₹99\n\n"
-        "_Niche diye gaye button par tap karein:_ 👇"
-    )
-    bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
+    student_name = message.from_user.first_name or "Student"
+    bot.send_message(message.chat.id, get_pay_menu_text(student_name), parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("pay_select_"))
@@ -1574,15 +1677,8 @@ def handle_pay_select(call):
 @bot.callback_query_handler(func=lambda call: call.data == "pay_back")
 def handle_pay_back(call):
     user_id = str(call.from_user.id)
-    text = (
-        "💳 *अंतिम प्रहार™ — Batch Payment*\n\n"
-        "Apna plan chunein:\n"
-        "• ⚡ *3 Days Trial:* ₹20 (Sirf ek baar)\n"
-        "• 🔥 *1 Month Access:* ₹30\n"
-        "• 👑 *Full Batch (Till Exam):* ₹99\n\n"
-        "_Niche diye gaye button par tap karein:_ 👇"
-    )
-    bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
+    student_name = call.from_user.first_name or "Student"
+    bot.edit_message_text(get_pay_menu_text(student_name), chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
     bot.answer_callback_query(call.id)
 
 
@@ -1708,8 +1804,58 @@ def handle_admin_rzp_decision(call):
     bot.answer_callback_query(call.id, "Approved & Link Sent!")
 
 
+@bot.callback_query_handler(func=lambda call: call.data.startswith("kick_yes_") or call.data.startswith("kick_no_"))
+def handle_admin_kick_decision(call):
+    if str(call.from_user.id) != str(ADMIN_ID):
+        return bot.answer_callback_query(call.id, "Only Admin can do this!", show_alert=True)
+
+    if call.data.startswith("kick_yes_"):
+        uid = call.data.replace("kick_yes_", "")
+        try:
+            bot.ban_chat_member(GROUP_CHAT_ID, int(uid))
+            bot.unban_chat_member(GROUP_CHAT_ID, int(uid))
+            bot.send_message(
+                int(uid),
+                "⚠️ *अंतिम प्रहार™ Batch Notice*\n\n"
+                "Aapka batch access samapt ho gaya hai aur aapko group se remove kar diya gaya hai.\n"
+                "Dobara judne ke liye /pay likhkar ₹30 ya ₹99 wala plan lein!",
+                parse_mode="Markdown"
+            )
+        except Exception as e:
+            logging.warning(f"Manual-kick error for {uid}: {e}")
+
+        if admissions_col is not None:
+            admissions_col.update_one(
+                {"userId": str(uid)},
+                {"$set": {"planStatus": "EXPIRED", "kickedAt": datetime.utcnow()}}
+            )
+
+        bot.edit_message_text(
+            f"🚫 *Removed!* Student `{uid}` ko group se remove kar diya gaya hai.",
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            parse_mode="Markdown"
+        )
+        bot.answer_callback_query(call.id, "Student Removed!")
+    else:
+        uid = call.data.replace("kick_no_", "")
+        new_expiry = datetime.utcnow() + timedelta(days=7)
+        if admissions_col is not None:
+            admissions_col.update_one(
+                {"userId": str(uid)},
+                {"$set": {"planStatus": "ACTIVE", "expiresAt": new_expiry}}
+            )
+        bot.edit_message_text(
+            f"✅ *Kept in Group!* Student `{uid}` ko 7 din ka extra time de diya gaya hai.",
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            parse_mode="Markdown"
+        )
+        bot.answer_callback_query(call.id, "Extended by 7 days!")
+
+
 def auto_kick_expired_members():
-    """Background worker: har 10 min mein expired members ko group se remove karega."""
+    """Background worker: har 10 min mein expired members ke liye Admin ko confirmation bhejega."""
     while True:
         time.sleep(600)  # 10 minutes
         if admissions_col is None:
@@ -1724,23 +1870,32 @@ def auto_kick_expired_members():
                 uid = doc.get("userId")
                 if not uid or uid == "system_init":
                     continue
+
+                student_name = escape_md(doc.get("name", "Student"))
+                plan_name = doc.get("activePlan", "Batch")
+
+                kb = InlineKeyboardMarkup(row_width=2)
+                kb.add(
+                    InlineKeyboardButton("🚫 Yes, Remove Now", callback_data=f"kick_yes_{uid}"),
+                    InlineKeyboardButton("⏳ Keep (+7 Days)", callback_data=f"kick_no_{uid}")
+                )
                 try:
-                    # Ban & unban so they can rejoin if they upgrade later
-                    bot.ban_chat_member(GROUP_CHAT_ID, int(uid))
-                    bot.unban_chat_member(GROUP_CHAT_ID, int(uid))
                     bot.send_message(
-                        int(uid),
-                        "⚠️ *अंतिम प्रहार™ Batch Notice*\n\n"
-                        "Aapka batch access samapt ho gaya hai aur aapko group se remove kar diya gaya hai.\n"
-                        "Dobara judne ke liye /pay likhkar ₹30 ya ₹99 wala plan lein!",
-                        parse_mode="Markdown"
+                        ADMIN_ID,
+                        f"⏰ *Plan Expired Alert!*\n\n"
+                        f"👤 *Student:* {student_name}\n"
+                        f"🆔 *User ID:* `{uid}`\n"
+                        f"📦 *Plan:* {plan_name}\n\n"
+                        f"Kya is student ko group se remove kar diya jaye?",
+                        parse_mode="Markdown",
+                        reply_markup=kb
                     )
                 except Exception as e:
-                    logging.warning(f"Auto-kick error for {uid}: {e}")
+                    logging.warning(f"Expiry alert error for {uid}: {e}")
 
                 admissions_col.update_one(
                     {"_id": doc["_id"]},
-                    {"$set": {"planStatus": "EXPIRED", "kickedAt": now}}
+                    {"$set": {"planStatus": "EXPIRY_NOTIFIED"}}
                 )
         except Exception as e:
             logging.error(f"Auto-kick loop error: {e}")
