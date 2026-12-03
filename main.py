@@ -1757,11 +1757,10 @@ def handle_pay_select(call):
         f"📅 *Duration:* {plan['days']} days\n"
         f"💰 *Amount:* ₹{plan['amount']}\n\n"
         f"1️⃣ Niche *Pay ₹{plan['amount']}* button par tap karke payment karein.\n"
-        f"2️⃣ Payment hone ke baad *I Have Paid ✅* button dabayein."
+        f"2️⃣ Payment complete hote hi aapko yahan *automatically group link* mil jayega!"
     )
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(InlineKeyboardButton(f"🔗 Pay ₹{plan['amount']} (Razorpay)", url=plan["link"]))
-    kb.add(InlineKeyboardButton("I Have Paid ✅", callback_data=f"pay_done_{plan_key}"))
     kb.add(InlineKeyboardButton("⬅️ Back to Plans", callback_data="pay_back"))
 
     bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown", reply_markup=kb)
