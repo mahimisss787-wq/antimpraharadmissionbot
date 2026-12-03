@@ -7,7 +7,9 @@ import pytz
 import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 import threading
-from flask import Flask, send_file
+from flask import Flask, send_file, request, jsonify
+import hmac
+import hashlib
 from pymongo import MongoClient
 import certifi
 
@@ -26,6 +28,86 @@ app = Flask(__name__)
 @app.route('/')
 def home():
     return send_file("index.html")
+
+
+@app.route('/razorpay-webhook', methods=['POST'])
+def razorpay_webhook():
+    """100% Automatic Razorpay Webhook Verification."""
+    secret = os.getenv("RAZORPAY_WEBHOOK_SECRET", "antimprahar123")
+    signature = request.headers.get("X-Razorpay-Signature", "")
+    body = request.get_data()
+
+    expected_sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_sig, signature):
+        logging.warning("Invalid Razorpay webhook signature")
+        return jsonify({"status": "invalid signature"}), 400
+
+    data = request.get_json(silent=True) or {}
+    if data.get("event") == "payment_link.paid":
+        plink = data.get("payload", {}).get("payment_link", {}).get("entity", {})
+        payment = data.get("payload", {}).get("payment", {}).get("entity", {})
+        notes = plink.get("notes") or payment.get("notes") or {}
+
+        target_user_id = str(notes.get("userId", "")).strip()
+        amount_paise = int(plink.get("amount", 0) or payment.get("amount", 0))
+
+        plan_key = notes.get("planKey")
+        if not plan_key:
+            if amount_paise == 2000:
+                plan_key = "trial_20"
+            elif amount_paise == 3000:
+                plan_key = "monthly_30"
+            elif amount_paise == 9900:
+                plan_key = "full_99"
+
+        plan = RAZORPAY_PLANS.get(plan_key)
+        if target_user_id and plan:
+            now = datetime.utcnow()
+            user_doc = admissions_col.find_one({"userId": target_user_id}) if admissions_col is not None else None
+            base_time = now
+            if user_doc and user_doc.get("expiresAt") and user_doc["expiresAt"] > now:
+                base_time = user_doc["expiresAt"]
+
+            expires_at = base_time + timedelta(days=plan["days"])
+
+            if admissions_col is not None:
+                update_fields = {
+                    "status": "approved",
+                    "activePlan": plan_key,
+                    "planStatus": "ACTIVE",
+                    "expiresAt": expires_at,
+                    "lastPaidAt": now,
+                }
+                if plan_key == "trial_20":
+                    update_fields["hasUsedTrial20"] = True
+                elif plan_key == "monthly_30":
+                    update_fields["hasUsedMonthly30"] = True
+
+                admissions_col.update_one({"userId": target_user_id}, {"$set": update_fields}, upsert=True)
+
+            invite_link = ""
+            try:
+                link_obj = bot.create_chat_invite_link(GROUP_CHAT_ID, member_limit=1, expire_date=int(time.time()) + 86400)
+                invite_link = link_obj.invite_link
+            except Exception as e:
+                logging.error(f"Webhook invite link error: {e}")
+
+            msg_to_student = (
+                f"🎉 *Payment Verified Automatically! Welcome to अंतिम प्रहार™*\n\n"
+                f"📦 *Plan:* {plan['name']} (₹{plan['amount']})\n"
+                f"⏳ *Valid For:* {plan['days']} Days\n\n"
+            )
+            if invite_link:
+                msg_to_student += f"👉 *Group Join Link (Single-Use):*\n{invite_link}\n\n"
+            msg_to_student += "⚠️ _Expiry ke baad aapka access automatically remove ho jayega._"
+
+            try:
+                bot.send_message(int(target_user_id), msg_to_student, parse_mode="Markdown")
+                bot.send_message(ADMIN_ID, f"💰 *Auto-Verified Payment!*\n🆔 User: `{target_user_id}`\n📦 Plan: {plan['name']} (₹{plan['amount']})", parse_mode="Markdown")
+            except Exception as e:
+                logging.error(f"Webhook DM error: {e}")
+
+    return jsonify({"status": "ok"}), 200
 
 def run_flask():
     port = int(os.getenv("PORT", 8080))
@@ -877,6 +959,12 @@ def handle_admission_command(message):
     if is_user_admitted(user_id):
         bot.send_message(chat_id, "⚠️ Aap pehle se admission le chuke ho!\n\nDobara admission nahi le sakte. Agar koi issue hai toh admin se contact karein.")
         return
+
+    if admissions_col is not None:
+        rec = admissions_col.find_one({"userId": user_id})
+        if rec and rec.get("status") in ("pending", "awaiting_payment"):
+            bot.send_message(chat_id, "⏳ Aapki admission request pehle se submit ho chuki hai! Dobara form bharne ki zaroorat nahi hai.")
+            return
         
     prompt_msg = bot.send_message(chat_id, "📋 *Study Group Admission*\n\nWelcome! Admission process shuru karte hain.\n\n✏️ Apna *Full Name* likhkar bhejein:")
     conversations[user_id] = {"step": "awaiting_name", "chatId": chat_id, "msgId": prompt_msg.message_id}
@@ -1375,6 +1463,12 @@ def handle_text_messages(message):
         bot.send_message(chat_id, "⚠️ Aap pehle se admission le chuke ho!\n\nDobara admission nahi le sakte. Agar koi issue hai toh admin se contact karein.")
         return
 
+    if admissions_col is not None:
+        rec = admissions_col.find_one({"userId": user_id})
+        if rec and rec.get("status") in ("pending", "awaiting_payment"):
+            bot.send_message(chat_id, "⏳ Aapki admission request pehle se submit ho chuki hai! Dobara form bharne ki zaroorat nahi hai.")
+            return
+
     convo = conversations.get(user_id)
     if not convo:
         bot.send_message(chat_id, "🤔 Pehle /admission command bhejein ya niche button click karke admission process shuru karein.", reply_markup=get_fallback_keyboard())
@@ -1752,6 +1846,7 @@ def handle_admin_rzp_decision(call):
 
     if admissions_col is not None:
         update_fields = {
+            "status": "approved",
             "activePlan": plan_key,
             "planStatus": "ACTIVE",
             "expiresAt": expires_at,
