@@ -1730,7 +1730,15 @@ def handle_notice_all(message):
 @bot.message_handler(commands=["pay"])
 def handle_pay_command(message):
     user_id = str(message.from_user.id)
-    student_name = message.from_user.first_name or "Student"
+    user_doc = admissions_col.find_one({"userId": user_id}) if admissions_col is not None else None
+    if not user_doc or not user_doc.get("name"):
+        return bot.send_message(
+            message.chat.id,
+            "📋 Pehle apna *Admission Form* (/admission) bharein! Uske baad aap payment kar payenge.",
+            parse_mode="Markdown",
+            reply_markup=get_fallback_keyboard()
+        )
+    student_name = user_doc.get("name") or message.from_user.first_name or "Student"
     bot.send_message(message.chat.id, get_pay_menu_text(student_name), parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
 
 
