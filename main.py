@@ -1662,15 +1662,24 @@ def handle_paid_list(message):
     text += f"✅ *Paid:* `{len(paid)}` | ⏳ *Baaki (Unpaid):* `{len(unpaid)}`\n\n"
 
     if paid:
-        text += "*✅ Jinone Payment Kiya Hai:*\n" + "\n".join(paid[:25]) + "\n\n"
-    if unpaid:
-        text += "*⏳ Jinka Payment Baaki Hai:*\n" + "\n".join(unpaid[:25])
-        if len(unpaid) > 25:
-            text += f"\n_...aur {len(unpaid) - 25} aur members._"
+        text += "*✅ Jinone Payment Kiya Hai:*\n" + "\n".join(paid) + "\n\n"
 
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("🗑️ Close", callback_data="dismiss_msg"))
-    bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=markup)
+
+    if not unpaid:
+        return bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=markup)
+
+    # Send unpaid list in chunks of 35 so all members are shown
+    chunk_size = 35
+    for idx in range(0, len(unpaid), chunk_size):
+        chunk = unpaid[idx:idx + chunk_size]
+        if idx == 0:
+            msg_text = text + "*⏳ Jinka Payment Baaki Hai:*\n" + "\n".join(chunk)
+        else:
+            msg_text = f"*⏳ Baaki Members (Page {idx // chunk_size + 1}):*\n" + "\n".join(chunk)
+        is_last = (idx + chunk_size >= len(unpaid))
+        bot.send_message(message.chat.id, msg_text, parse_mode="Markdown", reply_markup=(markup if is_last else None))
 
 
 @bot.message_handler(commands=["adddays"])
