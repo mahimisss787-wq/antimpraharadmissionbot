@@ -1734,6 +1734,48 @@ def handle_pay_command(message):
     bot.send_message(message.chat.id, get_pay_menu_text(student_name), parse_mode="Markdown", reply_markup=get_pay_menu_keyboard(user_id))
 
 
+import urllib.request
+import base64
+import json
+
+
+def create_razorpay_dynamic_link(user_id, plan_key, plan):
+    """Creates a Razorpay Payment Link via API with userId in notes (falls back to static link)."""
+    key_id = os.getenv("RAZORPAY_KEY_ID", "").strip()
+    key_secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+    if not key_id or not key_secret:
+        return plan["link"]
+
+    try:
+        url = "https://api.razorpay.com/v1/payment_links"
+        payload = json.dumps({
+            "amount": plan["amount"] * 100,
+            "currency": "INR",
+            "description": f"Antim Prahar - {plan['name']}",
+            "notes": {
+                "userId": str(user_id),
+                "planKey": plan_key
+            }
+        }).encode("utf-8")
+
+        auth = base64.b64encode(f"{key_id}:{key_secret}".encode()).decode()
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {auth}"
+            },
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            res_data = json.loads(resp.read().decode())
+            return res_data.get("short_url") or plan["link"]
+    except Exception as e:
+        logging.warning(f"Razorpay API link error (using static fallback): {e}")
+        return plan["link"]
+
+
 @bot.callback_query_handler(func=lambda call: call.data.startswith("pay_select_"))
 def handle_pay_select(call):
     plan_key = call.data.replace("pay_select_", "")
@@ -1759,8 +1801,9 @@ def handle_pay_select(call):
         f"1️⃣ Niche *Pay ₹{plan['amount']}* button par tap karke payment karein.\n"
         f"2️⃣ Payment complete hote hi aapko yahan *automatically group link* mil jayega!"
     )
+    pay_url = create_razorpay_dynamic_link(user_id, plan_key, plan)
     kb = InlineKeyboardMarkup(row_width=1)
-    kb.add(InlineKeyboardButton(f"🔗 Pay ₹{plan['amount']} (Razorpay)", url=plan["link"]))
+    kb.add(InlineKeyboardButton(f"🔗 Pay ₹{plan['amount']} (Razorpay)", url=pay_url))
     kb.add(InlineKeyboardButton("⬅️ Back to Plans", callback_data="pay_back"))
 
     bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, parse_mode="Markdown", reply_markup=kb)
