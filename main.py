@@ -1635,6 +1635,44 @@ def handle_admin_ask_payment(call):
     bot.answer_callback_query(call.id, "Payment options sent to student!")
 
 
+@bot.message_handler(commands=["paidlist"])
+def handle_paid_list(message):
+    """Admin command: Paid vs Unpaid members ki poori list dikhayega."""
+    if str(message.from_user.id) != str(ADMIN_ID):
+        return
+    safe_delete_message(message.chat.id, message.message_id)
+
+    if admissions_col is None:
+        return bot.send_message(message.chat.id, "⚠️ MongoDB connected nahi hai.")
+
+    all_docs = list(admissions_col.find({"userId": {"$ne": "system_init"}}))
+    paid = []
+    unpaid = []
+
+    for d in all_docs:
+        uid = d.get("userId", "N/A")
+        name = escape_md(d.get("name") or d.get("firstName") or "Student")
+        if d.get("planStatus") == "ACTIVE" or d.get("activePlan"):
+            plan_label = d.get("activePlan", "Paid")
+            paid.append(f"✅ *{name}* (`{uid}`) — {plan_label}")
+        else:
+            unpaid.append(f"⏳ *{name}* (`{uid}`)")
+
+    text = f"📊 *Payment Status Report*\n━━━━━━━━━━━━━━━━━━━━\n"
+    text += f"✅ *Paid:* `{len(paid)}` | ⏳ *Baaki (Unpaid):* `{len(unpaid)}`\n\n"
+
+    if paid:
+        text += "*✅ Jinone Payment Kiya Hai:*\n" + "\n".join(paid[:25]) + "\n\n"
+    if unpaid:
+        text += "*⏳ Jinka Payment Baaki Hai:*\n" + "\n".join(unpaid[:25])
+        if len(unpaid) > 25:
+            text += f"\n_...aur {len(unpaid) - 25} aur members._"
+
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton("🗑️ Close", callback_data="dismiss_msg"))
+    bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=markup)
+
+
 @bot.message_handler(commands=["adddays"])
 def handle_add_days(message):
     """Admin command: Kisi bhi student ke days manually add karne ke liye (/adddays <User_ID> <Days>)."""
