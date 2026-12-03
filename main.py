@@ -53,7 +53,9 @@ def razorpay_webhook():
 
         plan_key = notes.get("planKey")
         if not plan_key:
-            if amount_paise == 2000:
+            if amount_paise == 100:
+                plan_key = "support_1"
+            elif amount_paise == 2000:
                 plan_key = "trial_20"
             elif amount_paise == 3000:
                 plan_key = "monthly_30"
@@ -1574,6 +1576,12 @@ RAZORPAY_PLANS = {
         "days": 365,
         "link": "https://rzp.io/rzp/LsWBks8",
     },
+    "support_1": {
+        "name": "Member Support (₹1)",
+        "amount": 1,
+        "days": 365,
+        "link": "https://rzp.io/rzp/CSmOViu",
+    },
 }
 
 
@@ -1808,6 +1816,8 @@ def handle_pay_command(message):
     student_name = user_doc.get("name") or message.from_user.first_name or "Student"
     full_plan = RAZORPAY_PLANS["full_99"]
     pay_99_url = create_razorpay_dynamic_link(user_id, "full_99", full_plan)
+    support_plan = RAZORPAY_PLANS["support_1"]
+    pay_1_url = create_razorpay_dynamic_link(user_id, "support_1", support_plan)
 
     text = (
         f"👋 Hello *{escape_md(student_name)}*!\n\n"
@@ -1817,7 +1827,7 @@ def handle_pay_command(message):
     )
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(InlineKeyboardButton("👑 Full Batch — ₹99", url=pay_99_url))
-    kb.add(InlineKeyboardButton("💖 Pay Any Amount", url="https://rzp.io/rzp/CSmOViu"))
+    kb.add(InlineKeyboardButton("💖 Pay Any Amount", url=pay_1_url))
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=kb)
 
 
