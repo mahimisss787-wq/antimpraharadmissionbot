@@ -1817,6 +1817,7 @@ def handle_pay_command(message):
     )
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(InlineKeyboardButton("👑 Full Batch — ₹99", url=pay_99_url))
+    kb.add(InlineKeyboardButton("💖 Pay Any Amount", url="https://rzp.io/rzp/CSmOViu"))
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=kb)
 
 
