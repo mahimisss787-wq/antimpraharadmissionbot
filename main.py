@@ -85,21 +85,31 @@ def razorpay_webhook():
 
                 admissions_col.update_one({"userId": target_user_id}, {"$set": update_fields}, upsert=True)
 
-            invite_link = ""
+            is_already_in_group = False
             try:
-                link_obj = bot.create_chat_invite_link(GROUP_CHAT_ID, member_limit=1, expire_date=int(time.time()) + 86400)
-                invite_link = link_obj.invite_link
-            except Exception as e:
-                logging.error(f"Webhook invite link error: {e}")
+                cm = bot.get_chat_member(GROUP_CHAT_ID, int(target_user_id))
+                if cm.status in ("member", "administrator", "creator"):
+                    is_already_in_group = True
+            except Exception:
+                pass
+
+            invite_link = ""
+            if not is_already_in_group:
+                try:
+                    link_obj = bot.create_chat_invite_link(GROUP_CHAT_ID, member_limit=1, expire_date=int(time.time()) + 86400)
+                    invite_link = link_obj.invite_link
+                except Exception as e:
+                    logging.error(f"Webhook invite link error: {e}")
 
             msg_to_student = (
                 f"🎉 *Payment Verified Automatically! Welcome to अंतिम प्रहार™*\n\n"
                 f"📦 *Plan:* {plan['name']} (₹{plan['amount']})\n"
                 f"⏳ *Valid For:* {plan['days']} Days\n\n"
             )
-            if invite_link:
-                msg_to_student += f"👉 *Group Join Link (Single-Use):*\n{invite_link}\n\n"
-            msg_to_student += "⚠️ _Expiry ke baad aapka access automatically remove ho jayega._"
+            if is_already_in_group:
+                msg_to_student += "✅ _Aap group mein already joined hain! Thank you for your support._"
+            elif invite_link:
+                msg_to_student += f"👉 *Group Join Link (Single-Use):*\n{invite_link}\n\n⚠️ _Expiry ke baad aapka access automatically remove ho jayega._"
 
             try:
                 bot.send_message(int(target_user_id), msg_to_student, parse_mode="Markdown")
