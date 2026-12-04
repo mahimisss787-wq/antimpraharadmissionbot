@@ -53,8 +53,8 @@ def razorpay_webhook():
 
         plan_key = notes.get("planKey")
         if not plan_key:
-            if amount_paise == 100:
-                plan_key = "support_1"
+            if amount_paise == 8000:
+                plan_key = "support_80"
             elif amount_paise == 2000:
                 plan_key = "trial_20"
             elif amount_paise == 3000:
@@ -1576,11 +1576,11 @@ RAZORPAY_PLANS = {
         "days": 365,
         "link": "https://rzp.io/rzp/LsWBks8",
     },
-    "support_1": {
-        "name": "Member Support (₹1)",
-        "amount": 1,
+    "support_80": {
+        "name": "Member Support (₹80)",
+        "amount": 80,
         "days": 365,
-        "link": "https://rzp.io/rzp/CSmOViu",
+        "link": "https://rzp.io/rzp/LsWBks8",
     },
 }
 
@@ -1806,28 +1806,28 @@ def handle_pay_command(message):
     safe_delete_message(message.chat.id, message.message_id)
     user_id = str(message.from_user.id)
     user_doc = admissions_col.find_one({"userId": user_id}) if admissions_col is not None else None
-    if not user_doc or not user_doc.get("name"):
+    if not user_doc or not user_doc.get("name") or user_doc.get("status") != "approved":
         return bot.send_message(
             message.chat.id,
-            "📋 Pehle apna *Admission Form* (/admission) bharein! Uske baad aap payment kar payenge.",
-            parse_mode="Markdown",
-            reply_markup=get_fallback_keyboard()
+            "⏳ Aapka admission abhi approve nahi hua hai! Approve hone ke baad hi aap /pay use kar sakte hain.",
+            parse_mode="Markdown"
         )
     student_name = user_doc.get("name") or message.from_user.first_name or "Student"
     full_plan = RAZORPAY_PLANS["full_99"]
     pay_99_url = create_razorpay_dynamic_link(user_id, "full_99", full_plan)
-    support_plan = RAZORPAY_PLANS["support_1"]
-    pay_1_url = create_razorpay_dynamic_link(user_id, "support_1", support_plan)
+    support_plan = RAZORPAY_PLANS["support_80"]
+    pay_80_url = create_razorpay_dynamic_link(user_id, "support_80", support_plan)
 
     text = (
         f"👋 Hello *{escape_md(student_name)}*!\n\n"
         f"💎 *अंतिम प्रहार™ — Full Batch Access*\n\n"
-        f"• 👑 *Full Batch (Till Exam):* ₹99\n\n"
+        f"• 👑 *Full Batch (Till Exam):* ₹99\n"
+        f"• 💖 *Member Support:* ₹80\n\n"
         f"_Niche diye gaye button par tap karein:_ 👇"
     )
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(InlineKeyboardButton("👑 Full Batch — ₹99", url=pay_99_url))
-    kb.add(InlineKeyboardButton("💖 Pay Any Amount", url=pay_1_url))
+    kb.add(InlineKeyboardButton("💖 Member Support — ₹80", url=pay_80_url))
     bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=kb)
 
 
